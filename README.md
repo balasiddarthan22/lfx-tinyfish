@@ -1,5 +1,9 @@
 # Langflow x TinyFish
 
+Langflow's URL component downloads a page's HTML without running its JavaScript. On pages that build their content in the browser, or hide it behind clicks and pop-ups, a flow can get little or nothing and carry on with bad data. **TinyFish Smart Reader** tries TinyFish's free Fetch first and hands the page to a real browser agent when Fetch fails or returns very little text. For content behind clicks, pop-ups or a login, use **TinyFish Agent**.
+
+<!-- Demo: when the recordings exist, add a "## Demo" section here with the uncut run, the 60 to 90 second video and a screenshot, then remove this comment. -->
+
 `lfx-tinyfish` is a TinyFish extension for Langflow that lets your AI flows browse and search the live web.
 
 Seven components that give Langflow flows TinyFish's web tools: a real-browser agent, search, smart reading, page monitoring, research and datasets.
@@ -19,13 +23,13 @@ Seven components that give Langflow flows TinyFish's web tools: a real-browser a
 - People build AI agents and research flows in Langflow, and those often need facts from pages that load with JavaScript or need clicking.
 - Its extension system lets a bundle live **inside** the product as native components, with no fork.
 - As of December 2026 I found no native TinyFish bundle in Langflow's [bundle list](https://docs.langflow.org/extensions-bundle-list), and no Langflow entry in TinyFish's [integrations repo](https://github.com/tinyfish-io/tinyfish-web-agent-integrations).
-- TinyFish tools are also offered generically, for example as a [Composio toolkit](https://docs.composio.dev/toolkits/tinyfish). This bundle adds native Langflow components with typed fields, parallel pages, a live browser view and a cost estimate per page.
+- Composio lists a [TinyFish toolkit](https://docs.composio.dev/toolkits/tinyfish) on its own platform, but the Composio components in Langflow (checked in `lfx-bundles` 1.3.18) do not offer TinyFish. This bundle adds native Langflow components with typed fields, parallel pages, a live browser view and a cost estimate per page.
 
-Why not just a scraper node? Langflow already has scrape and search bundles. These components add the part those do not: an agent that clicks, closes pop-ups, and works behind a login, run in parallel across pages.
+Why not just Langflow's URL component? Langflow already has scrape and search bundles. These components add the part those do not: an agent that clicks, closes pop-ups, and works behind a login, run in parallel across pages.
 
 ## Run it
 
-Needs Python 3.10 to 3.13 and a TinyFish API key from https://agent.tinyfish.ai/api-keys.
+Needs Python 3.10 to 3.13 and a TinyFish API key from https://agent.tinyfish.ai/api-keys. The bundle uses TinyFish's Python SDK, because Langflow components are written in Python.
 
 **Windows (PowerShell).** Langflow has very long file names, so keep the virtual environment on a short path.
 
@@ -48,7 +52,7 @@ pip install "langflow==1.14.0" -e .
 cp .env.example .env
 ```
 
-Open `.env` and add two lines' worth of settings:
+Open `.env` and add these settings:
 
 ```
 TINYFISH_API_KEY=your-key
@@ -73,17 +77,17 @@ Use a key made for this project and rotate it afterwards. Never commit `.env`.
 
 **Choose the pages yourself.** Under **Parameters**, add **Page URLs**, one per line.
 
+Leave **Page URLs** empty on the Agent and it searches for your goal, then opens the top results (**Pages to Find**, default 3).
+
+Agent, Smart Reader, Search, Monitor and Dataset each have a data output (for other steps) and an **Answer** output (readable text, ready for Chat Output).
+
 **Logged-in pages:** save a TinyProfile in your TinyFish account, then turn on **Use Saved Login**. Passwords are never typed into a flow.
 
 ## Live preview
 
 Each Agent run streams events. Steps appear in the Playground chat and in the terminal running Langflow, and the live window shows the browser itself. The final record also carries `streaming_url`, `steps` and `last_step`.
 
-Agent, Smart Reader, Search, Monitor and Dataset each have a data output (for other steps) and an **Answer** output (readable text, ready for Chat Output).
-
 The live link only works while the run is going. Turn on **Open Live View** to see every running agent as a small live tile in one pop-up window (local Langflow only).
-
-Leave **Page URLs** empty on the Agent and it searches for your goal, then opens the top results (**Pages to Find**, default 3).
 
 ## Use as tools for a Langflow AI agent
 
