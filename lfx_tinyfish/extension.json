@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schemas.langflow.org/extension/v1.json",
+  "id": "lfx-tinyfish",
+  "version": "0.1.0",
+  "name": "TinyFish",
+  "description": "Real-browser web agents, live search and smart page reading for Langflow, powered by TinyFish.",
+  "lfx": {
+    "compat": ["1"]
+  },
+  "bundles": [
+    {
+      "name": "tinyfish",
+      "path": "components/tinyfish",
+      "display_name": "TinyFish",
+      "icon": "Globe"
+    }
+  ]
+}

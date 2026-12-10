@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lfx-tinyfish"
+version = "0.1.0"
+description = "TinyFish web agent, search and smart reader components for Langflow."
+readme = "README.md"
+requires-python = ">=3.10,<3.16"
+license = { text = "MIT" }
+dependencies = ["tinyfish>=0.11", "lfx>=1.14.0.dev0,<2.0.0"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["lfx_tinyfish*"]
+
+[tool.setuptools.package-data]
+lfx_tinyfish = ["extension.json"]
+
+[project.entry-points."langflow.extensions"]
+lfx-tinyfish = "lfx_tinyfish"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
