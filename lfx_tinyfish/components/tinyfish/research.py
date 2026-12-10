@@ -30,8 +30,8 @@ class TinyFishResearchComponent(Component):
                   info="Must be ticked. Stops an accidental paid run."),
     ]
     outputs = [
-        Output(display_name="Report", name="report", method="report"),
-        Output(display_name="Sources", name="sources", method="sources"),
+        Output(display_name="Report", name="report", method="report", group_outputs=True),
+        Output(display_name="Sources", name="sources", method="sources", group_outputs=True),
     ]
 
     def _make_client(self) -> Any:
@@ -70,7 +70,12 @@ class TinyFishResearchComponent(Component):
     async def report(self) -> Message:
         detail = await asyncio.to_thread(self._run)
         self.status = f"report ready, {len(self._citations(detail))} sources"
-        return Message(text=self._text(detail))
+        text = self._text(detail)
+        cites = self._citations(detail)
+        if cites:
+            # The report cites [1], [2]... in this order, so list them for the markers to mean something.
+            text += "\n\n## Sources\n\n" + "\n".join(f"{i}. {url}" for i, url in enumerate(cites, 1))
+        return Message(text=text)
 
     @staticmethod
     def _citations(detail: Any) -> list[str]:

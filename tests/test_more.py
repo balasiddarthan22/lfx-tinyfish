@@ -138,7 +138,7 @@ def test_research_requires_cost_confirmation():
 def test_research_returns_report_and_sources():
     client, calls = research_client()
     c = make(TinyFishResearchComponent, client, api_key="k", query="q", mode="max", confirm_cost=True)
-    assert asyncio.run(c.report()).text == "Full report"
+    assert asyncio.run(c.report()).text.startswith("Full report")
     assert [d.data["url"] for d in asyncio.run(c.sources())] == ["https://s1.com", "https://s2.com"]
     assert calls[0] == {"query": "q", "mode": "max"}
 
@@ -244,3 +244,16 @@ def test_search_both_ports_make_one_call():
     asyncio.run(c.search())
     asyncio.run(c.urls_text())
     assert n["calls"] == 1
+
+
+def test_report_lists_its_sources_in_citation_order():
+    from lfx_tinyfish.components.tinyfish import TinyFishResearchComponent
+
+    detail = NS(status="COMPLETED", error=None, quick_result_summary="",
+                deep_result=NS(result="Body [1][2]", citations=["https://one.example", "https://two.example"]))
+    c = TinyFishResearchComponent()
+    for k, v in dict(api_key="k", query="q", mode="deep", confirm_cost=True).items():
+        setattr(c, k, v)
+    c._make_client = lambda: NS(research=NS(run=lambda **kw: detail))
+    text = asyncio.run(c.report()).text
+    assert text.endswith("## Sources\n\n1. https://one.example\n2. https://two.example")

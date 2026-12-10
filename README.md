@@ -18,7 +18,8 @@ Seven components that give Langflow flows TinyFish's web tools: a real-browser a
 
 - People build AI agents and research flows in Langflow, and those often need facts from pages that load with JavaScript or need clicking.
 - Its extension system lets a bundle live **inside** the product as native components, with no fork.
-- When this was built, I found no native TinyFish bundle for it. Composio already offers a TinyFish toolkit that Langflow users can reach.
+- As of December 2026 I found no native TinyFish bundle in Langflow's [bundle list](https://docs.langflow.org/extensions-bundle-list), and no Langflow entry in TinyFish's [integrations repo](https://github.com/tinyfish-io/tinyfish-web-agent-integrations).
+- TinyFish tools are also offered generically, for example as a [Composio toolkit](https://docs.composio.dev/toolkits/tinyfish). This bundle adds native Langflow components with typed fields, parallel pages, a live browser view and a cost estimate per page.
 
 Why not just a scraper node? Langflow already has scrape and search bundles. These components add the part those do not: an agent that clicks, closes pop-ups, and works behind a login, run in parallel across pages.
 
@@ -53,6 +54,8 @@ Open `.env` and add two lines' worth of settings:
 TINYFISH_API_KEY=your-key
 LANGFLOW_SUPERUSER_PASSWORD=pick-a-password
 ```
+
+For long Research reports, also add `LANGFLOW_MAX_TEXT_LENGTH=60000`. Langflow otherwise shortens anything over 6,000 characters on screen.
 
 Then start Langflow (`C:\lfv\Scripts\langflow.exe` on Windows):
 
@@ -103,11 +106,12 @@ lfx extension validate lfx_tinyfish --execute-imports
 
 ## Honest limits
 
-- Run by hand in Langflow 1.14.0 on Windows against live TinyFish: Wallet, Search, Agent (including from chat), Smart Reader (both routes), Monitor (create and delete) and Dataset. Research has not been run live. The latest layout and wording changes are covered by offline tests only.
+- Run by hand in Langflow 1.14.0 on Windows against live TinyFish: Wallet, Search, Agent (including from chat), Smart Reader (both routes), Monitor (create and delete), Dataset and Research. The latest layout and wording changes are covered by offline tests only.
 - Pages the Agent finds by search can be third-party sites that disagree with each other. Each page is answered separately, not merged. Paste official URLs when accuracy matters.
 - Smart Reader's free fetch route returns page text and does not read your goal.
 - A Dataset run can return fewer rows than requested. It says how many it found.
 - The live window is a separate small window pinned over Langflow (Windows). It only works when Langflow runs on your own machine.
+- Without the `LANGFLOW_MAX_TEXT_LENGTH` setting above, the output popup shows only the start of a long Research report. Research reports can cite blogs, so check any figure before quoting it.
 - Costs shown are estimates from the published per-step price, not an invoice. Research and Dataset prices may change.
 - Monitor works by polling. A TinyFish webhook into Langflow is not wired up.
 - Not affiliated with or endorsed by Langflow or IBM.
