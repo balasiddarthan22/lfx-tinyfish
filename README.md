@@ -6,10 +6,8 @@ Langflow's URL component downloads a page's HTML without running its JavaScript.
 
 ## Demo
 
+- [Demo video, 60 to 90 seconds](https://youtu.be/CzqR97shikk)
 - [Uncut screen recording](https://youtu.be/MXK_dgr_cg8)
-<!-- Add when ready:
-- 60 to 90 second demo video: LINK
--->
 
 Example run, direct chat flow (`Chat Input` -> TinyFish Agent -> `Chat Output`, two Wikipedia pages, Open Live View on): the question "When did each of these open, and who designed it?" finished in 20.8 seconds, 7 steps, about $0.11. Each page got its own answer, with a live step log in the Playground.
 
