@@ -30,7 +30,7 @@ Example run, direct chat flow (`Chat Input` -> TinyFish Agent -> `Chat Output`, 
 - Langflow is a large, open source visual builder for AI agents: about 157K GitHub stars, MIT licence, owned by IBM (through DataStax). People build agent and research flows in it that often need facts from pages that load with JavaScript or need clicking.
 - Its extension system lets a bundle live **inside** the product as native components, with no fork.
 - As of 11 December 2026, Langflow's official [bundle list](https://docs.langflow.org/extensions-bundle-list) (version 1.14) has no TinyFish entry.
-- Composio has two TinyFish toolkits. The [REST one](https://docs.composio.dev/toolkits/tinyfish) has 32 actions, none of which starts a web agent run. The [TinyFish MCP one](https://docs.composio.dev/toolkits/tinyfish_mcp) can run web automation. The Composio component in Langflow offers neither. This bundle adds native Langflow components with typed fields, parallel pages, a live browser view and a cost estimate per page.
+- Composio has two TinyFish toolkits. The [REST one](https://docs.composio.dev/toolkits/tinyfish) has 32 actions, none of which starts a web agent run. The [TinyFish MCP one](https://docs.composio.dev/toolkits/tinyfish_mcp) can run web automation. Langflow's Composio bundle does not list TinyFish. This bundle adds native Langflow components with typed fields, parallel pages, a live browser view and a cost estimate per page.
 
 Why not just Langflow's URL component or its scrape bundles? Those read pages. These components add an agent that clicks and closes pop-ups, run in parallel across pages.
 
