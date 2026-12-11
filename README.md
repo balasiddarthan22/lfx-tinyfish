@@ -95,13 +95,13 @@ Agent, Smart Reader, Search, Monitor and Dataset each have a data output (for ot
 
 Each Agent run streams events. Steps appear in the Playground chat and in the terminal running Langflow, and the final record carries `streaming_url`, `steps` and `last_step`.
 
-Turn on **Open Live View** to see every running agent as a small live tile in one pop-up window, with a terminal panel underneath. It closes a few seconds after the last page finishes. It only works when Langflow runs on your own machine, and it is for the direct chat flow above, not Tool Mode.
+Turn on **Open Live View** to see every running agent as a small live tile in one pop-up window, with a terminal panel underneath. It closes a few seconds after the last page finishes. It only works when Langflow runs on your own machine. It works in the direct chat flow above, and also when the Agent runs as a tool for a Langflow Agent.
 
 ## Use as tools for a Langflow AI agent
 
 All seven components support Langflow's **Tool Mode**, so a Langflow Agent (any LLM) can decide which to use. **Research, Dataset and Monitor spend money, and Monitor creates a standing schedule.** Turn on their Tool Mode only if you want the LLM to be able to trigger them without asking you. The Dataset row count, Research depth and Monitor schedule stay as you set them.
 
-Keep **Open Live View** off in Tool Mode.
+**Open Live View** also works in Tool Mode (the demo video uses it), so you can watch the pages open while a Langflow Agent runs the TinyFish Agent.
 
 ## Cost and safety
 
