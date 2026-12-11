@@ -121,7 +121,9 @@ class TinyFishAgentComponent(Component):
         return options
 
     async def run_agents(self) -> list[Data]:
+        _live.echo(f"results requested (live view {'on' if self.show_live else 'off'})")
         data = [Data(data=r) for r in await self._records()]
+        _live.echo(f"returning {len(data)} results to Langflow")
         # Langflow shows ``status`` in place of a list result, so it has to be the rows themselves.
         self.status = data
         return data
@@ -213,6 +215,7 @@ class TinyFishAgentComponent(Component):
                 pass
 
         async def one(url: str) -> dict[str, Any]:
+            _live.echo(f"{url}: waiting for a free agent slot")
             async with gate:
                 # The SDK call blocks, so run it off the event loop to keep the editor responsive.
                 _live.echo(f"{url}: starting agent")
@@ -222,6 +225,7 @@ class TinyFishAgentComponent(Component):
                     return await asyncio.to_thread(run_one_agent, client, url, goal, options, show)
                 finally:
                     _live.finish(url)
+                    _live.echo(f"{url}: agent finished")
 
         records = await asyncio.gather(*(one(u) for u in urls))
 

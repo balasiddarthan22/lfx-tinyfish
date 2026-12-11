@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from typing import Any
+
+from lfx_tinyfish._live import echo
 
 PRICE_PER_STEP_USD = 0.016  # published Agent price; shown as an estimate only
 CLIENT_NAME = "langflow"
@@ -91,9 +94,15 @@ def run_one_agent(client: Any, url: str, goal: str, options: dict[str, Any], on_
 
     complete = None
     try:
+        echo(f"{url}: connecting to TinyFish")
+        began = beat = time.monotonic()
         with client.agent.stream(goal=goal, url=url, **options) as stream:
+            echo(f"{url}: connected, waiting for events")
             for event in stream:
                 kind = getattr(event.type, "value", str(event.type))
+                if kind != "PROGRESS" and (kind != "HEARTBEAT" or time.monotonic() - beat >= 15):
+                    beat = time.monotonic()
+                    echo(f"{url}: {kind} after {beat - began:.0f}s, run {record.get('run_id') or getattr(event, 'run_id', '?')}")
                 if kind == "STARTED":
                     record["run_id"] = event.run_id
                 elif kind == "STREAMING_URL":

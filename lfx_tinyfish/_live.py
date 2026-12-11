@@ -6,7 +6,9 @@ Kept free of Langflow imports so it can be tested on its own.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
+import functools
 import json
 import os
 import secrets
@@ -75,6 +77,7 @@ _BROWSERS = (
 )
 TITLE = "TinyFish live agents"
 CLOSE_DELAY = 5.0
+LOCK_TIMEOUT = 2.0
 WIDTH, HEIGHT = 560, 560
 
 _lock = threading.Lock()
@@ -89,13 +92,39 @@ _next_id = 0
 
 def echo(text: str) -> None:
     """Print progress to the terminal running Langflow. Never raises."""
-    line = f"[tinyfish] {text}"
+    line = f"[tinyfish {time.strftime('%H:%M:%S')}] {text}"
     try:
         print(line, flush=True)
     except UnicodeError:
         print(line.encode("ascii", "replace").decode(), flush=True)
     except OSError:
         pass
+
+
+def _safe(func):
+    """The pop-up is decoration: a failure in it is reported and swallowed, never passed to the run."""
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        try:
+            return func(*args, **kwargs)
+        except Exception as exc:  # noqa: BLE001
+            echo(f"window: {func.__name__} failed, run continues: {type(exc).__name__}: {exc}")
+            return None
+
+    return wrapper
+
+
+@contextlib.contextmanager
+def _locked():
+    """Like ``with _lock`` but gives up after a few seconds, so a stuck window can never hang a run."""
+    if not _lock.acquire(timeout=LOCK_TIMEOUT):
+        msg = "window lock busy"
+        raise TimeoutError(msg)
+    try:
+        yield
+    finally:
+        _lock.release()
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -148,6 +177,7 @@ def _find_window(wait: float = 0.0) -> int | None:
         time.sleep(0.25)
 
 
+@_safe
 def _pin_on_top() -> None:
     """Windows only: park the window bottom-right and keep it above the Langflow window."""
     from ctypes import wintypes
@@ -158,9 +188,14 @@ def _pin_on_top() -> None:
         user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT]
         x = user32.GetSystemMetrics(0) - WIDTH - 12
         y = max(0, user32.GetSystemMetrics(1) - HEIGHT - 60)
-        user32.SetWindowPos(window, wintypes.HWND(-1), x, y, WIDTH, HEIGHT, 0x0040)  # topmost, show
+        # topmost, show, and do not wait for the browser to answer
+        user32.SetWindowPos(window, wintypes.HWND(-1), x, y, WIDTH, HEIGHT, 0x0040 | 0x4000)
+        echo("window: pinned")
+    else:
+        echo("window: not found within 15s, left where it opened")
 
 
+@_safe
 def open_window(url: str) -> None:
     """Open a small window without tabs or address bar, or a normal tab if no browser for that is found."""
     global _app_window
@@ -178,6 +213,7 @@ def open_window(url: str) -> None:
     webbrowser.open(url)
 
 
+@_safe
 def close_window() -> None:
     """Close the pop-up. Only the window we opened ourselves, never a normal browser."""
     from ctypes import wintypes
@@ -191,19 +227,22 @@ def close_window() -> None:
         user32.PostMessageW(window, 0x0010, 0, 0)  # WM_CLOSE
 
 
+@_safe
 def _close_if_done() -> None:
     global _last_seen, _opened_at
-    with _lock:
+    with _locked():
         if not _tiles or not all(t["done"] for t in _tiles):
             return
         _last_seen = _opened_at = -100.0
     close_window()
 
 
+@_safe
 def start(label: str) -> None:
     """Add a tile for a run that is about to begin, opening the window if it is not already up."""
     global _next_id, _opened_at
-    with _lock:
+    echo("window: adding tile")
+    with _locked():
         url = _serve()
         if all(t["done"] for t in _tiles):
             _tiles.clear()
@@ -216,31 +255,37 @@ def start(label: str) -> None:
         if needs_window:
             _opened_at = now
     if needs_window:
-        open_window(url)
+        # Opened on its own thread: a slow or stuck browser launch cannot hold up the agent.
+        echo("window: opening")
+        threading.Thread(target=open_window, args=(url,), daemon=True).start()
+    echo("window: tile ready")
 
 
 def _tile(label: str) -> dict | None:
     return next((t for t in reversed(_tiles) if t["label"] == label and not t["done"]), None)
 
 
+@_safe
 def show(label: str, link: str) -> None:
     """Put the live browser into a tile."""
-    with _lock:
+    with _locked():
         tile = _tile(label)
         if tile and link.startswith("https://"):
             tile["link"] = link
 
 
+@_safe
 def log(label: str, text: str) -> None:
     """Add a line to the window's terminal panel, if this run has a tile."""
-    with _lock:
+    with _locked():
         if _tile(label):
             _log.append(text)
 
 
+@_safe
 def finish(label: str) -> None:
     """Mark a run's tile as finished, and close the window shortly after the last one."""
-    with _lock:
+    with _locked():
         tile = _tile(label)
         if not tile:
             return
