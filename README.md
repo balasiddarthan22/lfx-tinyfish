@@ -6,8 +6,8 @@ Langflow's URL component downloads a page's HTML without running its JavaScript.
 
 ## Demo
 
+- [Uncut screen recording](https://youtu.be/MXK_dgr_cg8)
 <!-- Add when ready:
-- Uncut screen recording: LINK
 - 60 to 90 second demo video: LINK
 -->
 
@@ -21,8 +21,8 @@ Example run, direct chat flow (`Chat Input` -> TinyFish Agent -> `Chat Output`, 
 | **TinyFish Search** | Live web search. Outputs result rows and a plain URL list you can wire straight into the Agent. |
 | **TinyFish Smart Reader** | Tries the free Fetch first. Only if the page is empty, thin or blocked does it send a browser agent. Every result says which route it used. |
 | **TinyFish Monitor** | Watch a page or a search on a schedule. Create it, run "check now" from a flow, or delete it. Schedules faster than every 15 minutes are refused. |
-| **TinyFish Research** | A cited report on a question. Slow (about 4.5 minutes in my test) and billed per run, so it will not start until you tick the cost box. |
-| **TinyFish Dataset** | Describe a table in words and agents fill the rows from the live web. Capped at 25 rows, billed per row, and gated by a cost box. |
+| **TinyFish Research** | A cited report on a question. Slow (about 4.5 minutes in my test) and billed per run, as soon as you run it. |
+| **TinyFish Dataset** | Describe a table in words and agents fill the rows from the live web. Capped at 25 rows and billed per row. |
 | **TinyFish Wallet** | Shows your remaining balance, handy for a cost line in a demo. |
 
 ## Why Langflow
@@ -66,7 +66,12 @@ TINYFISH_API_KEY=your-key
 LANGFLOW_SUPERUSER_PASSWORD=pick-a-password
 ```
 
-For long Research reports, also add `LANGFLOW_MAX_TEXT_LENGTH=60000`. Langflow otherwise shortens anything over 6,000 characters on screen.
+For Research, also add these two. Langflow otherwise stops a run after 300 seconds (a Research run can take longer) and shortens anything over 6,000 characters on screen.
+
+```
+LANGFLOW_WORKFLOW_EXECUTION_TIMEOUT=1800
+LANGFLOW_MAX_TEXT_LENGTH=60000
+```
 
 Then start Langflow (`C:\lfv\Scripts\langflow.exe` on Windows):
 
@@ -96,13 +101,13 @@ Turn on **Open Live View** to see every running agent as a small live tile in on
 
 ## Use as tools for a Langflow AI agent
 
-Agent, Search and Smart Reader support Langflow's **Tool Mode**, so a Langflow Agent (any LLM) can decide when to search the web or open a page in a real browser. Research, Dataset and Monitor deliberately do not: they spend money or create standing resources, so an LLM should not trigger them on its own.
+All seven components support Langflow's **Tool Mode**, so a Langflow Agent (any LLM) can decide which to use. **Research, Dataset and Monitor spend money, and Monitor creates a standing schedule.** Turn on their Tool Mode only if you want the LLM to be able to trigger them without asking you. The Dataset row count, Research depth and Monitor schedule stay as you set them.
 
 Keep **Open Live View** off in Tool Mode.
 
 ## Cost and safety
 
-- Agent runs bill your TinyFish wallet per step. Each result shows `steps` and `est_cost_usd`, an estimate at the published per-step rate, not an invoice.
+- Agent runs bill your TinyFish wallet per step. Each record in the **Results** output carries `steps` and `est_cost_usd`, an estimate at the published per-step rate, not an invoice.
 - **Max Pages** caps how many pages one run may open (default 10).
 - `COMPLETED` only means the browser finished. A goal the agent could not meet is marked `ok: false` with the reason.
 - One failing page never fails the whole batch.
@@ -120,7 +125,6 @@ lfx extension validate lfx_tinyfish --execute-imports
 - Tested by hand in Langflow 1.14.0 on Windows against live TinyFish: Wallet, Search, Search feeding the Agent, Agent in chat (with Open Live View), Agent as a tool for a Langflow Agent (Claude model, one tool call on a named page), Smart Reader (both routes), Monitor (create, delete, and the 15 minute refusal), Dataset and Research.
 - Pages the Agent finds by search can be third-party sites that disagree with each other. Each page is answered separately, not merged. Paste official URLs when accuracy matters.
 - Smart Reader's free fetch route returns page text and does not read your goal. Use the browser route (raise **Min Characters**) when you need an answer to a question.
-- A Dataset run can return fewer rows than requested. In my test, 2 rows were requested and 1 came back. It says how many it found.
 - Some sites show a bot check ("Verifying the device") in the live window.
 - Monitor works by polling. A TinyFish webhook into Langflow is not wired up, because Langflow's webhook trigger creates its own signing secret.
 - Research takes minutes. Without the `LANGFLOW_MAX_TEXT_LENGTH` setting above, the output popup shows only the start of a long report. Research reports can cite blogs, so check any figure before quoting it.

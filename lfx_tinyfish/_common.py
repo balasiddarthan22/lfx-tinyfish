@@ -140,11 +140,27 @@ def run_one_agent(client: Any, url: str, goal: str, options: dict[str, Any], on_
 
 
 ANSWER_TEXT_LIMIT = 1500
-FETCH_PREVIEW_LIMIT = 300
+FETCH_PREVIEW_LIMIT = 700
 
 
 def _label(key: Any) -> str:
     return str(key).replace("_", " ").strip().capitalize()
+
+
+def readable_preview(text: str, limit: int = FETCH_PREVIEW_LIMIT) -> str:
+    """The first readable part of a raw page: real sentences, without tables, headings or symbols."""
+    lines = [ln.strip() for ln in re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text or "").split("\n")]
+    lines = [re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", ln) for ln in lines if ln and not ln.startswith(("|", "#"))]
+    prose = [ln for ln in lines if len(ln) >= 80 and "|" not in ln]
+    if prose:
+        flat = "\n\n".join(prose)
+    else:
+        # Pages made of short fragments (menus, lists): join them, one numbered item per line.
+        flat = " ".join(ln for ln in lines if ln != "|")
+        if all(f" {n}. " in flat for n in (1, 2, 3)):
+            flat = re.sub(r" (?=\d{1,2}\. )", "\n\n", flat)
+    flat = _clean_inline(re.sub(r"\[\d+\]", "", flat))
+    return flat if len(flat) <= limit else flat[:limit].rsplit(" ", 1)[0] + " ..."
 
 
 def _bullets(value: Any, indent: str = "") -> list[str]:
@@ -159,15 +175,16 @@ def _bullets(value: Any, indent: str = "") -> list[str]:
             lines.append(f"{indent}- {name}")
             lines.extend(_bullets(v, indent + "    "))
         else:
+            v = _clean_inline(v) if isinstance(v, str) else v
             lines.append(f"{indent}- {name} {'(none)' if v in (None, '', [], {}) else v}")
     return lines
 
 
 def format_answer(records: list[dict[str, Any]]) -> str:
-    """Readable Markdown for chat: what came back for each page, plus how it was read and the cost."""
+    """Readable Markdown for chat: what came back for each page, plus how it was read."""
     blocks = []
-    for r in records:
-        lines = [f"Page: {r['url']}"]
+    for number, r in enumerate(records, 1):
+        lines = [f"Page {number} of {len(records)}: {r['url']}" if len(records) > 1 else f"Page: {r['url']}"]
         if r.get("ok"):
             result = r.get("result")
             # A lone {"result": "..."} is already written prose: show it as is, not inside a bullet.
@@ -175,11 +192,11 @@ def format_answer(records: list[dict[str, Any]]) -> str:
                 only = next(iter(result.values()))
                 result = only if isinstance(only, str) else result
             if r.get("via") == "fetch":
-                lines.append("Page preview (the free fetch does not read your goal, use the Agent for a direct answer):")
-                flat = " ".join(str(result).split())
-                cut = len(flat) > FETCH_PREVIEW_LIMIT
-                lines.append(flat[:FETCH_PREVIEW_LIMIT] + (" ... (full text in Pages)" if cut else ""))
+                lines.append("Start of the page (the free fetch does not answer your goal, use the Agent for that):")
+                lines.append(readable_preview(str(result)))
+                lines.append("The full page text is in the Pages output.")
             elif isinstance(result, str):
+                result = plain_report(result)
                 cut = len(result) > ANSWER_TEXT_LIMIT
                 lines.append(result[:ANSWER_TEXT_LIMIT] + (" ... (cut short)" if cut else ""))
             elif isinstance(result, (dict, list)):
@@ -188,12 +205,12 @@ def format_answer(records: list[dict[str, Any]]) -> str:
                 lines.append(str(result))
         else:
             lines.append(f"Failed: {r.get('error', 'unknown error')}")
-        via = r.get("via", "agent")
-        lines.append(f"Read via {via}, {r.get('steps', 0)} steps, est. ${r.get('est_cost_usd', 0.0):.3f}")
+        if r.get("via"):  # Smart Reader only: say which route read the page
+            lines.append(f"Read via {r['via']}")
         blocks.append("\n\n".join(lines))
     if len(blocks) > 1:
         blocks.insert(0, f"{len(blocks)} pages checked, each answered separately. Sources can disagree.")
-    return "\n\n---\n\n".join(blocks)
+    return "\n\n\n".join(blocks)
 
 
 def format_search(rows: list[dict[str, Any]]) -> str:
@@ -225,6 +242,66 @@ def format_record(title: str, data: Any) -> str:
         return value
 
     return title + "\n\n" + "\n".join(_bullets(short(data)) if data else ["(nothing returned)"])
+
+
+def _clean_inline(text: str) -> str:
+    """Drop emphasis, code and link symbols but keep the words, citation numbers and URLs."""
+    text = re.sub(r"<br\s*/?>", " ", text)
+    text = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r"\1 (\2)", text)
+    text = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m.group(1) or m.group(2), text)
+    text = re.sub(r"(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])", r"\1", text)
+    return text.replace("`", "")
+
+
+def _cells(line: str) -> list[str]:
+    return [_clean_inline(c.strip()) for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+
+
+def plain_report(markdown: str) -> str:
+    """Turn a Markdown report into text that reads cleanly in the output popup and in chat.
+
+    Headings become their own lines, and each table row becomes a bullet with labelled values.
+    """
+    blocks: list[str] = []
+    paragraph: list[str] = []
+    header: list[str] | None = None
+    lines = (markdown or "").replace("\r\n", "\n").split("\n")
+
+    def flush() -> None:
+        if paragraph:
+            blocks.append("\n".join(paragraph))
+            paragraph.clear()
+
+    for i, raw in enumerate(lines):
+        line = raw.strip()
+        if line.startswith("|"):
+            rule = re.fullmatch(r"[|:\-\s]+", line)
+            if header is None:
+                flush()
+                header = _cells(line)
+            elif not rule:
+                first, *rest = _cells(line)
+                row = [f"- {first}"]
+                row += [f"    - {name}: {value}" for name, value in zip(header[1:], rest) if value]
+                paragraph.append("\n".join(row))
+            continue
+        if header is not None:
+            header = None
+            flush()
+        heading = re.match(r"(#{1,6})\s+(.*)", line)
+        if heading:
+            flush()
+            title = _clean_inline(heading.group(2)).strip(" #")
+            blocks.append(title.upper() if len(heading.group(1)) <= 2 else f"{title}:")
+        elif not line or re.fullmatch(r"([-*_])\1{2,}", line):
+            flush()
+        else:
+            indent = raw[: len(raw) - len(raw.lstrip())]
+            line = re.sub(r"^>\s?", "", line)
+            line = re.sub(r"^[*+]\s+", "- ", line)
+            paragraph.append(indent + _clean_inline(line))
+    flush()
+    return "\n\n".join(blocks)
 
 
 MIN_MONITOR_MINUTES = 15

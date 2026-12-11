@@ -28,8 +28,8 @@ class TinyFishSearchComponent(Component):
         IntInput(name="max_results", display_name="Max Results", value=5, advanced=True),
     ]
     outputs = [
-        Output(display_name="Results", name="results", method="search", group_outputs=True),
-        Output(display_name="URLs", name="urls", method="urls_text", group_outputs=True),
+        Output(display_name="Results", name="results", method="tinyfish_search", group_outputs=True),
+        Output(display_name="URLs", name="urls", method="urls_text", group_outputs=True, tool_mode=False),
         Output(display_name="Answer", name="answer", method="answer", group_outputs=True, tool_mode=False),
     ]
 
@@ -71,3 +71,7 @@ class TinyFishSearchComponent(Component):
         text = "\n".join(r["url"] for r in rows if r.get("url"))
         self.status = text
         return Message(text=text)
+
+    # Langflow names the tool after the method, and shows that name in the chat while it runs.
+    async def tinyfish_search(self) -> list[Data]:
+        return await self.search()

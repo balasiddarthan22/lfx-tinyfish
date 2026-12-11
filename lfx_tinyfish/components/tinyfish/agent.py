@@ -100,8 +100,8 @@ class TinyFishAgentComponent(Component):
     ]
 
     outputs = [
-        Output(display_name="Results", name="results", method="run_agents", group_outputs=True),
         Output(display_name="Answer", name="answer", method="answer", group_outputs=True, tool_mode=False),
+        Output(display_name="Results", name="results", method="tinyfish_agent", group_outputs=True),
     ]
 
     # Overridden in tests so no network is touched.
@@ -232,8 +232,12 @@ class TinyFishAgentComponent(Component):
         done = sum(1 for r in records if r["ok"])
         steps = sum(r["steps"] for r in records)
         if feed is not None:
-            feed.append(f"done: {done}/{len(records)} pages, {steps} steps, est. ${steps * 0.016:.3f}")
+            feed.append(f"done: {done}/{len(records)} pages, {steps} steps")
         _live.echo(f"done: {done}/{len(records)} pages, {steps} steps, est. ${steps * 0.016:.3f}")
         self.log(f"{done}/{len(records)} pages succeeded, {steps} steps (est. ${steps * 0.016:.2f})")
         self._tf_cache = (key, records)
         return records
+
+    # Langflow names the tool after the method, and shows that name in the chat while it runs.
+    async def tinyfish_agent(self) -> list[Data]:
+        return await self.run_agents()

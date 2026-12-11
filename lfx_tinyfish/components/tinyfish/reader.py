@@ -63,8 +63,8 @@ class TinyFishSmartReaderComponent(Component):
         IntInput(name="max_pages", display_name="Max Pages", value=10, advanced=True),
     ]
     outputs = [
-        Output(display_name="Pages", name="pages", method="read_pages", group_outputs=True),
         Output(display_name="Answer", name="answer", method="answer", group_outputs=True, tool_mode=False),
+        Output(display_name="Pages", name="pages", method="tinyfish_smart_reader", group_outputs=True),
     ]
 
     def _make_client(self) -> Any:
@@ -114,3 +114,7 @@ class TinyFishSmartReaderComponent(Component):
         self.log(f"{len(records) - agent_n} via fetch, {agent_n} via agent")
         self._tf_cache = (key, records)
         return records
+
+    # Langflow names the tool after the method, and shows that name in the chat while it runs.
+    async def tinyfish_smart_reader(self) -> list[Data]:
+        return await self.read_pages()

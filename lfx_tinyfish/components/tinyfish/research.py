@@ -6,16 +6,17 @@ import asyncio
 from typing import Any
 
 from lfx.custom.custom_component.component import Component
-from lfx.io import BoolInput, DropdownInput, MultilineInput, Output, SecretStrInput
+from lfx.io import DropdownInput, MultilineInput, Output, SecretStrInput
 from lfx.schema.data import Data
 from lfx.schema.message import Message
 
-from lfx_tinyfish._common import make_client, resolve_api_key
+from lfx_tinyfish._common import make_client, plain_report, resolve_api_key
 
 
 class TinyFishResearchComponent(Component):
     display_name = "TinyFish Research"
-    description = "Searches, reads sources and writes a cited report. Slow (minutes) and billed per run."
+    description = ("Searches, reads sources and writes a cited report. Slow (minutes) and costs money on every "
+                   "call: use only when the user asks for research or a report.")
     documentation = "https://docs.tinyfish.ai"
     icon = "book-marked"
     name = "TinyFishResearch"
@@ -23,15 +24,13 @@ class TinyFishResearchComponent(Component):
     inputs = [
         SecretStrInput(name="api_key", advanced=True, display_name="TinyFish API Key", required=False,
                        info="Leave empty to use the TINYFISH_API_KEY environment variable."),
-        MultilineInput(name="query", display_name="Question"),
+        MultilineInput(name="query", display_name="Question", tool_mode=True),
         DropdownInput(name="mode", display_name="Depth", options=["deep", "max"], value="deep",
                       info="Billed per run when it completes (TinyFish lists $2 for deep, $3 for max)."),
-        BoolInput(name="confirm_cost", display_name="I understand this run is billed", value=False,
-                  info="Must be ticked. Stops an accidental paid run."),
     ]
     outputs = [
-        Output(display_name="Report", name="report", method="report", group_outputs=True),
-        Output(display_name="Sources", name="sources", method="sources", group_outputs=True),
+        Output(display_name="Report", name="report", method="tinyfish_research", group_outputs=True),
+        Output(display_name="Sources", name="sources", method="sources", group_outputs=True, tool_mode=False),
     ]
 
     def _make_client(self) -> Any:
@@ -52,9 +51,6 @@ class TinyFishResearchComponent(Component):
         if not query:
             msg = "Add a research question."
             raise ValueError(msg)
-        if not self.confirm_cost:
-            msg = "Tick 'I understand this run is billed' to start a paid research run."
-            raise ValueError(msg)
         detail = self._make_client().research.run(query=query, mode=self.mode)
         if detail.status != "COMPLETED":
             err = getattr(detail, "error", None)
@@ -69,12 +65,13 @@ class TinyFishResearchComponent(Component):
 
     async def report(self) -> Message:
         detail = await asyncio.to_thread(self._run)
-        self.status = f"report ready, {len(self._citations(detail))} sources"
         text = self._text(detail)
         cites = self._citations(detail)
         if cites:
             # The report cites [1], [2]... in this order, so list them for the markers to mean something.
             text += "\n\n## Sources\n\n" + "\n".join(f"{i}. {url}" for i, url in enumerate(cites, 1))
+        text = plain_report(text)
+        self.status = text
         return Message(text=text)
 
     @staticmethod
@@ -87,3 +84,7 @@ class TinyFishResearchComponent(Component):
         data = [Data(data={"url": u}) for u in self._citations(detail)]
         self.status = data
         return data
+
+    # Langflow names the tool after the method, and shows that name in the chat while it runs.
+    async def tinyfish_research(self) -> Message:
+        return await self.report()

@@ -127,17 +127,10 @@ def research_client(status="COMPLETED"):
     return NS(research=NS(run=run)), calls
 
 
-def test_research_requires_cost_confirmation():
-    client, calls = research_client()
-    c = make(TinyFishResearchComponent, client, api_key="k", query="q", mode="deep", confirm_cost=False)
-    with pytest.raises(ValueError, match="billed"):
-        asyncio.run(c.report())
-    assert calls == []
-
 
 def test_research_returns_report_and_sources():
     client, calls = research_client()
-    c = make(TinyFishResearchComponent, client, api_key="k", query="q", mode="max", confirm_cost=True)
+    c = make(TinyFishResearchComponent, client, api_key="k", query="q", mode="max")
     assert asyncio.run(c.report()).text.startswith("Full report")
     assert [d.data["url"] for d in asyncio.run(c.sources())] == ["https://s1.com", "https://s2.com"]
     assert calls[0] == {"query": "q", "mode": "max"}
@@ -145,7 +138,7 @@ def test_research_returns_report_and_sources():
 
 def test_research_failure_is_loud():
     client, _ = research_client("FAILED")
-    c = make(TinyFishResearchComponent, client, api_key="k", query="q", mode="deep", confirm_cost=True)
+    c = make(TinyFishResearchComponent, client, api_key="k", query="q", mode="deep")
     with pytest.raises(RuntimeError, match="boom"):
         asyncio.run(c.report())
 
@@ -195,9 +188,7 @@ def test_dataset_failed_status_raises():
 
 def test_dataset_component_guards():
     client = NS(datasets=FakeDatasets(["ready"]))
-    base = dict(api_key="k", prompt="roasters", target_rows=5, confirm_cost=True, timeout_seconds=60)
-    with pytest.raises(ValueError, match="billed"):
-        asyncio.run(make(TinyFishDatasetComponent, client, **{**base, "confirm_cost": False}).build_rows())
+    base = dict(api_key="k", prompt="roasters", target_rows=5, timeout_seconds=60)
     with pytest.raises(ValueError, match="between"):
         asyncio.run(make(TinyFishDatasetComponent, client, **{**base, "target_rows": 99}).build_rows())
     out = asyncio.run(make(TinyFishDatasetComponent, client, **base).build_rows())
@@ -215,7 +206,7 @@ def test_wallet_returns_balance_text():
 
 def test_research_both_ports_make_one_billed_run():
     client, calls = research_client()
-    c = make(TinyFishResearchComponent, client, api_key="k", query="q", mode="deep", confirm_cost=True)
+    c = make(TinyFishResearchComponent, client, api_key="k", query="q", mode="deep")
     asyncio.run(c.report())
     asyncio.run(c.sources())
     assert len(calls) == 1
@@ -223,7 +214,7 @@ def test_research_both_ports_make_one_billed_run():
 
 def test_research_changed_question_runs_again():
     client, calls = research_client()
-    c = make(TinyFishResearchComponent, client, api_key="k", query="q", mode="deep", confirm_cost=True)
+    c = make(TinyFishResearchComponent, client, api_key="k", query="q", mode="deep")
     asyncio.run(c.report())
     c.query = "a different question"
     asyncio.run(c.report())
@@ -252,8 +243,62 @@ def test_report_lists_its_sources_in_citation_order():
     detail = NS(status="COMPLETED", error=None, quick_result_summary="",
                 deep_result=NS(result="Body [1][2]", citations=["https://one.example", "https://two.example"]))
     c = TinyFishResearchComponent()
-    for k, v in dict(api_key="k", query="q", mode="deep", confirm_cost=True).items():
+    for k, v in dict(api_key="k", query="q", mode="deep").items():
         setattr(c, k, v)
     c._make_client = lambda: NS(research=NS(run=lambda **kw: detail))
     text = asyncio.run(c.report()).text
-    assert text.endswith("## Sources\n\n1. https://one.example\n2. https://two.example")
+    assert text.endswith("SOURCES\n\n1. https://one.example\n2. https://two.example")
+
+
+def test_plain_report_removes_markdown_symbols_and_keeps_the_content():
+    from lfx_tinyfish._common import plain_report
+
+    out = plain_report("# Title\n\nSome **bold** and *soft* text [1].\n\n---\n\n"
+                       "| Stall | Price |\n|---|---|\n| **A** | S$5 [2] |\n\n### Next\n* one\n* two")
+
+    assert out == "TITLE\n\nSome bold and soft text [1].\n\n- A\n    - Price: S$5 [2]\n\nNext:\n\n- one\n- two"
+
+
+def test_fetch_preview_skips_tables_and_symbols():
+    from lfx_tinyfish._common import readable_preview
+
+    sentence = "**Marina Bay Sands** is an integrated resort fronting [Marina Bay](https://x) in Singapore, opened in 2010.[1]"
+    out = readable_preview("From Wikipedia\n\n| Name | |\n| --- | --- |\n\n## History\n\n" + sentence)
+
+    assert out == "Marina Bay Sands is an integrated resort fronting Marina Bay in Singapore, opened in 2010."
+
+
+def test_paid_and_wallet_components_work_as_tools_without_exposing_spend_settings():
+    from lfx_tinyfish.components.tinyfish.wallet import TinyFishWalletComponent
+
+    expected = {
+        TinyFishWalletComponent: {"reason"},
+        TinyFishResearchComponent: {"query"},
+        TinyFishDatasetComponent: {"prompt"},
+        TinyFishMonitorComponent: {"action", "target_type", "target", "monitor_id"},
+    }
+    for component, arguments in expected.items():
+        tools = asyncio.run(component(api_key="k").to_toolkit())
+        assert len(tools) == 1, component.__name__  # a second tool could start a second paid run
+        assert set(tools[0].args) == arguments, component.__name__
+
+
+def test_tool_names_say_tinyfish_and_still_run():
+    from lfx_tinyfish.components.tinyfish.agent import TinyFishAgentComponent
+    from lfx_tinyfish.components.tinyfish.reader import TinyFishSmartReaderComponent
+    from lfx_tinyfish.components.tinyfish.search import TinyFishSearchComponent
+    from lfx_tinyfish.components.tinyfish.wallet import TinyFishWalletComponent
+
+    components = [TinyFishAgentComponent, TinyFishSmartReaderComponent, TinyFishSearchComponent,
+                  TinyFishWalletComponent, TinyFishResearchComponent, TinyFishDatasetComponent, TinyFishMonitorComponent]
+    names = [t.name for c in components for t in asyncio.run(c(api_key="k").to_toolkit())]
+    assert names == ["tinyfish_agent", "tinyfish_smart_reader", "tinyfish_search", "tinyfish_wallet",
+                     "tinyfish_research", "tinyfish_dataset", "tinyfish_monitor"]
+
+    client = NS(wallet=NS(get=lambda: NS(available_balance="4.20", currency="USD")))
+    TinyFishWalletComponent._make_client, original = lambda self: client, TinyFishWalletComponent._make_client
+    try:
+        tool = asyncio.run(TinyFishWalletComponent(api_key="k").to_toolkit())[0]
+        assert "4.20 USD" in str(asyncio.run(tool.ainvoke({"reason": "check"})))
+    finally:
+        TinyFishWalletComponent._make_client = original

@@ -266,7 +266,7 @@ def test_answer_has_result_and_cost_and_does_not_pay_twice():
     c = agent_component(client, urls="https://a.com")
     asyncio.run(c.run_agents())
     text = asyncio.run(c.answer()).text
-    assert "$9" in text and "4 steps" in text and "$0.064" in text
+    assert "$9" in text and "steps" not in text and "$0.064" not in text  # cost stays in the data output only
     assert len(client.agent.calls) == 1
 
 
@@ -351,9 +351,9 @@ def test_answer_layout_for_prose_fetch_and_many_pages():
     prose = {"url": "https://a.com", "ok": True, "result": {"result": "**Hours:**\n- 10 to 7"}, "steps": 3}
     fetched = {"url": "https://b.com", "ok": True, "via": "fetch", "result": "word " * 500, "steps": 0}
     one = format_answer([prose])
-    assert "**Hours:**\n- 10 to 7" in one and "Result:" not in one and "pages checked" not in one
+    assert "Hours:\n- 10 to 7" in one and "Result:" not in one and "pages checked" not in one
     both = format_answer([prose, fetched])
-    assert both.startswith("2 pages checked") and "does not read your goal" in both and len(both) < 800
+    assert both.startswith("2 pages checked") and "does not answer your goal" in both and len(both) < 1300
 
 
 def test_monitor_text_is_readable_when_it_arrives_nested():

@@ -10,7 +10,7 @@ from lfx.io import DropdownInput, MessageTextInput, Output, SecretStrInput
 from lfx.schema.data import Data
 from lfx.schema.message import Message
 
-from lfx_tinyfish._common import check_cron, format_record, make_client, resolve_api_key
+from lfx_tinyfish._common import check_cron, format_search, make_client, readable_preview, resolve_api_key
 
 ACTIONS = ["create and check now", "check now", "status", "pause", "resume", "delete"]
 
@@ -46,8 +46,16 @@ def summarize_run(run: Any) -> dict[str, Any]:
     return out
 
 
+DASHBOARD_URL = "https://agent.tinyfish.ai/monitor"
+
+
 def describe(monitor: Any) -> dict[str, Any]:
+    config = getattr(monitor, "config", None)
+    if hasattr(config, "model_dump"):
+        config = config.model_dump()
+    config = config if isinstance(config, dict) else {}
     return {
+        "watching": config.get("url") or config.get("query"),
         "id": monitor.id,
         "name": monitor.name,
         "type": monitor.type,
@@ -57,11 +65,45 @@ def describe(monitor: Any) -> dict[str, Any]:
     }
 
 
+def describe_result(action: str, data: dict[str, Any]) -> str:
+    """The monitor outcome in plain sentences."""
+    link = f"See your monitors and their history in TinyFish: {DASHBOARD_URL}"
+    if "deleted" in data:
+        return f"Monitor deleted.\n\nMonitor ID: {data['deleted']}\n\n{link}"
+    monitor, run = data.get("monitor") or {}, data.get("run")
+    lines = []
+    if run:
+        if run.get("is_baseline"):
+            outcome = "First check done. This copy is saved, and later checks are compared with it."
+        elif run.get("changed"):
+            outcome = "The page or results CHANGED since the last check."
+        else:
+            outcome = "No change since the last check."
+        lines.append(outcome)
+    facts = [("Watching", monitor.get("watching")), ("Page title", (run or {}).get("title")),
+             ("Status", monitor.get("status")),
+             ("Schedule (cron, UTC)", monitor.get("schedule_cron")), ("Monitor ID", monitor.get("id")),
+             ("Last error", monitor.get("last_error"))]
+    facts += [("Problem", "; ".join((run or {}).get("errors") or []))]
+    lines.append("\n".join(f"- {name}: {value}" for name, value in facts if value))
+    if run and run.get("text"):
+        lines.append("What the page says now (start only):")
+        lines.append(readable_preview(run["text"]))
+    if run and run.get("results"):
+        lines.append("Top search results now:")
+        lines.append(format_search(run["results"][:5]))
+    if action == "create and check now":
+        lines.append("It keeps running on this schedule. To stop it, set Action to delete and paste the Monitor ID.")
+    lines.append(link)
+    return "\n\n".join(lines)
+
+
 class TinyFishMonitorComponent(Component):
     display_name = "TinyFish Monitor"
     description = (
         "Watch a page (or a search) on a schedule and report when it changes. "
-        "Create it once, then run 'check now' from a flow, or set a webhook."
+        "Create it once, then run 'check now' from a flow, or set a webhook. Creating one costs money on every "
+        "run until deleted: create only when the user asks."
     )
     documentation = "https://docs.tinyfish.ai"
     icon = "eye"
@@ -70,22 +112,22 @@ class TinyFishMonitorComponent(Component):
     inputs = [
         SecretStrInput(name="api_key", advanced=True, display_name="TinyFish API Key", required=False,
                        info="Leave empty to use the TINYFISH_API_KEY environment variable."),
-        DropdownInput(name="action", display_name="Action", options=ACTIONS, value="create and check now"),
-        DropdownInput(name="target_type", display_name="Watch", options=["page", "search"], value="page",
+        DropdownInput(name="action", display_name="Action", tool_mode=True, options=ACTIONS, value="create and check now"),
+        DropdownInput(name="target_type", display_name="Watch", tool_mode=True, options=["page", "search"], value="page",
                       info="Used when creating."),
-        MessageTextInput(name="target", display_name="Page URL or Search Query",
+        MessageTextInput(name="target", display_name="Page URL or Search Query", tool_mode=True,
                          info="Used when creating."),
         MessageTextInput(name="schedule_cron", display_name="Schedule (cron, UTC)", value="0 9 * * *",
                          info="5 fields. Faster than every 15 minutes is refused."),
         MessageTextInput(name="monitor_name", display_name="Name", advanced=True),
         MessageTextInput(name="webhook_url", display_name="Webhook URL", advanced=True,
                          info="Optional. TinyFish posts here when it runs."),
-        MessageTextInput(name="monitor_id", display_name="Monitor ID",
+        MessageTextInput(name="monitor_id", display_name="Monitor ID", tool_mode=True,
                          info="Required for every action except 'create and check now'."),
     ]
     outputs = [
-        Output(display_name="Monitor", name="monitor", method="act", group_outputs=True),
         Output(display_name="Answer", name="answer", method="answer", group_outputs=True, tool_mode=False),
+        Output(display_name="Monitor", name="monitor", method="tinyfish_monitor", group_outputs=True),
     ]
 
     def _make_client(self) -> Any:
@@ -146,7 +188,7 @@ class TinyFishMonitorComponent(Component):
 
     async def answer(self) -> Message:
         data = await asyncio.to_thread(self._act_once)
-        text = format_record(f"Monitor: {self.action}", data)
+        text = describe_result(self.action, data)
         self.status = text
         return Message(text=text)
 
@@ -158,3 +200,7 @@ class TinyFishMonitorComponent(Component):
         result = Data(data=data)
         self.status = result
         return result
+
+    # Langflow names the tool after the method, and shows that name in the chat while it runs.
+    async def tinyfish_monitor(self) -> Data:
+        return await self.act()
